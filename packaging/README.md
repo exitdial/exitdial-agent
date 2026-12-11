@@ -21,11 +21,14 @@ The tests in `internal/packaging` fail when:
 - a YAML file does not parse, or `action.yml` pastes an input into a script (inputs go through `env` only);
 - the Action's `run.sh` maps exit codes wrongly (it runs against a stub binary).
 
-The Docker image and the role have not been run yet. Before publishing them:
+The workflow `packaging` (`.github/workflows/packaging.yml` in the public repository) runs them for real on a change
+to `packaging/` or `install.sh`, and by hand: it builds the image for amd64, arm64 and armv7 (never pushed), runs
+`check` and the exporter in it, runs the role on the runner (`--check` on a clean host, install, a second run that
+changes nothing, a pinned version, removal) after `ansible-lint`, and runs the Action. To try them yourself:
 
 ```sh
 docker buildx build --platform linux/amd64,linux/arm64,linux/arm/v7 \
-  -f packaging/docker/Dockerfile --build-arg VERSION=0.4.4 -t exitdial:test .
+  -f packaging/docker/Dockerfile --build-arg VERSION=0.0.0-dev -t exitdial:test .
 docker run --rm exitdial:test check --only wikipedia
 docker run --rm -p 127.0.0.1:9877:9877 exitdial:test exporter --listen 0.0.0.0:9877
 ansible-lint packaging/ansible/exitdial_agent

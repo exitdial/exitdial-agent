@@ -8,7 +8,7 @@ import (
 	"exitdial.com/checker/internal/update"
 )
 
-// A build without -X main.version (go build, go run, a session's local build) must say it is a development build:
+// A build without -X main.version (go build, go run, a local build) must say it is a development build:
 // the service counts «0.0.0-dev» apart from releases, and every release is newer than it.
 func TestDevBuildVersion(t *testing.T) {
 	if devVersion != "0.0.0-dev" {

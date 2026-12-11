@@ -39,6 +39,18 @@ first: it is `install.sh` in this repository.
 Other ways to run it: `packaging/docker` (a static binary on `scratch`, non-root), `packaging/github-action`
 (a check on a self-hosted runner that fails the job when an expectation breaks), `packaging/ansible` (a role).
 
+From source, with Go (the version in `go.mod` or later; no C toolchain):
+
+```sh
+go install exitdial.com/checker/cmd/exitdial@latest      # or a release: @v0.4.5
+```
+
+`exitdial.com/checker` is the module path (`go.mod` is at the root of this repository). `https://exitdial.com` answers Go's `?go-get=1`
+lookup with this repository, so `go install github.com/...` does not work: Go refuses a module fetched under a path
+other than the one in its `go.mod`. A `go install` build is checked against the Go checksum database rather than the
+release signature, calls itself `0.0.0-dev` and is counted as a development build; it installs only the binary (no
+systemd unit). To get the published binary byte for byte, build with `scripts/build.sh` ([BUILDING.md](BUILDING.md)).
+
 One-off check, no account needed (without an account key in `EXITDIAL_KEY` it runs a sample of the built-in checks):
 
 ```sh

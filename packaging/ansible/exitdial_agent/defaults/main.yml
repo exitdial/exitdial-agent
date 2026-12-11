@@ -1,33 +1,33 @@
 ---
 # present installs or updates; absent removes the agent (install.sh --uninstall) and the exporter.
-exitdial_state: present
+exitdial_agent_state: present
 
 # The agent token from the dashboard. Keep it in Ansible Vault. Empty: no agent (the exporter alone is possible).
-exitdial_token: ""
+exitdial_agent_token: ""
 
 # A release such as 0.3.0. With a pinned version a run changes nothing unless a setting changed; "latest" installs
-# once and updates only with exitdial_force_install.
-exitdial_version: latest
-exitdial_force_install: false
+# once and updates only with exitdial_agent_force_install.
+exitdial_agent_version: latest
+exitdial_agent_force_install: false
 
 # How often the agent checks (5m..24h; the cloud enforces the plan's minimum) and this exit's label (the outbound tag
 # or proxy name in your config, 1-40 of A-Z a-z 0-9 . _ -).
-exitdial_every: 1h
-exitdial_label: ""
+exitdial_agent_every: 1h
+exitdial_agent_label: ""
 
 # Custom checks for the agent: a file on the controller (JSON, or YAML as .yaml/.yml). Its secrets stay as
 # ${env:EXITDIAL_RULE_...} references; it is stored root-only on the host.
-exitdial_rules_file: ""
+exitdial_agent_rules_file: ""
 
 # EXITDIAL_API for the agent (a staging API); empty: the default.
-exitdial_api: ""
+exitdial_agent_api: ""
 
 # Install curl, CA certificates and openssl (download, TLS and the release signature check) with the package manager.
-exitdial_install_deps: true
+exitdial_agent_install_deps: true
 
 # The local Prometheus exporter, as a second service. It listens on 127.0.0.1 by default and needs no token.
-exitdial_exporter: false
-exitdial_exporter_listen: 127.0.0.1:9877
-exitdial_exporter_every: 15m
+exitdial_agent_exporter: false
+exitdial_agent_exporter_listen: 127.0.0.1:9877
+exitdial_agent_exporter_every: 15m
 # Extra flags, one list item each, e.g. ["--pack", "ai-api"] or ["--only", "netflix,chatgpt"].
-exitdial_exporter_args: []
+exitdial_agent_exporter_args: []

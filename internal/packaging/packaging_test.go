@@ -170,11 +170,11 @@ func TestRoleVariables(t *testing.T) {
 		t.Fatal(err)
 	}
 	// registered results and facts set by the tasks themselves
-	local := map[string]bool{"exitdial_tmp": true, "exitdial_bin_stat": true, "exitdial_stamp_file": true, "exitdial_stamp": true,
-		"exitdial_rules_copy": true, "exitdial_exporter_unit_removed": true, "exitdial_agent": true}
+	local := map[string]bool{"exitdial_agent_tmp": true, "exitdial_agent_bin_stat": true, "exitdial_agent_stamp_file": true, "exitdial_agent_stamp": true,
+		"exitdial_agent_rules_copy": true, "exitdial_agent": true}
 	for _, p := range []string{"/tasks/main.yml", "/handlers/main.yml", "/templates/exitdial-exporter.service.j2"} {
 		for _, v := range varRe.FindAllString(read(t, role+p), -1) {
-			if _, ok := defaults[v]; !ok && !local[v] && !strings.HasPrefix(v, "exitdial_exporter.") {
+			if _, ok := defaults[v]; !ok && !local[v] && !strings.HasPrefix(v, "exitdial_agent_exporter.") {
 				t.Errorf("%s uses %s, which has no default", p, v)
 			}
 		}

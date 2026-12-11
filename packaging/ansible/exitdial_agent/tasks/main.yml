@@ -4,24 +4,24 @@
     that:
       - ansible_facts['system'] | default('') == 'Linux'
       - ansible_facts['service_mgr'] | default('') == 'systemd'
-      - exitdial_state in ['present', 'absent']
-      - exitdial_version is match('^[0-9A-Za-z][0-9A-Za-z.-]*$') and '..' not in exitdial_version
-      - exitdial_token == '' or exitdial_token is match('^[A-Za-z0-9_.-]{8,}$')
-      - exitdial_every is match('^[0-9]+[mh]$')
-      - exitdial_label is match('^[A-Za-z0-9._-]{0,40}$')
-      - exitdial_api == '' or exitdial_api is match('^https://[^ ]+$')
-      - exitdial_exporter_listen is match('^[][0-9A-Za-z.:-]+:[0-9]+$')
-      - exitdial_exporter_every is match('^[0-9]+[mh]$')
-      - exitdial_exporter_args | select('match', '^[A-Za-z0-9_.,:@=/-]+$') | list | length == exitdial_exporter_args | length
-      - exitdial_state == 'absent' or exitdial_token != '' or exitdial_exporter | bool
+      - exitdial_agent_state in ['present', 'absent']
+      - exitdial_agent_version is match('^[0-9A-Za-z][0-9A-Za-z.-]*$') and '..' not in exitdial_agent_version
+      - exitdial_agent_token == '' or exitdial_agent_token is match('^[A-Za-z0-9_.-]{8,}$')
+      - exitdial_agent_every is match('^[0-9]+[mh]$')
+      - exitdial_agent_label is match('^[A-Za-z0-9._-]{0,40}$')
+      - exitdial_agent_api == '' or exitdial_agent_api is match('^https://[^ ]+$')
+      - exitdial_agent_exporter_listen is match('^[][0-9A-Za-z.:-]+:[0-9]+$')
+      - exitdial_agent_exporter_every is match('^[0-9]+[mh]$')
+      - exitdial_agent_exporter_args | select('match', '^[A-Za-z0-9_.,:@=/-]+$') | list | length == exitdial_agent_exporter_args | length
+      - exitdial_agent_state == 'absent' or exitdial_agent_token != '' or exitdial_agent_exporter | bool
     fail_msg: >-
       Needs Linux with systemd (gather facts first) and valid settings: a token of 8+ characters from A-Z a-z 0-9 _ . -,
       every and exporter_every like 1h or 15m, a label of up to 40 characters, an https API, exporter_args without
-      spaces or quotes, and a token or exitdial_exporter: true.
+      spaces or quotes, and a token or exitdial_agent_exporter: true.
     quiet: true
 
 - name: Remove
-  when: exitdial_state == 'absent'
+  when: exitdial_agent_state == 'absent'
   block:
     - name: Stop and disable the exporter
       ansible.builtin.systemd_service:
@@ -34,134 +34,134 @@
       ansible.builtin.file:
         path: /etc/systemd/system/exitdial-exporter.service
         state: absent
-      register: exitdial_exporter_unit_removed
+      notify: Reload systemd
 
     - name: Look for the installed binary
       ansible.builtin.stat:
         path: /usr/local/bin/exitdial
-      register: exitdial_bin_stat
+      register: exitdial_agent_bin_stat
 
     - name: Uninstall with the installer (agent, unit, token, custom checks, state, binary)
-      when: exitdial_bin_stat.stat.exists
+      when: exitdial_agent_bin_stat.stat.exists
       block:
         - name: Create a temporary directory
           ansible.builtin.tempfile:
             state: directory
             suffix: .exitdial
-          register: exitdial_tmp
+          register: exitdial_agent_tmp
+          # also in check mode: the later tasks need its path (it is removed again below)
+          check_mode: false
 
         - name: Copy the installer
           ansible.builtin.copy:
             src: install.sh
-            dest: "{{ exitdial_tmp.path }}/install.sh"
+            dest: "{{ exitdial_agent_tmp.path }}/install.sh"
             mode: "0700"
 
         - name: Run the installer's uninstall
           ansible.builtin.command:
-            argv: [sh, "{{ exitdial_tmp.path }}/install.sh", --uninstall]
+            argv: [sh, "{{ exitdial_agent_tmp.path }}/install.sh", --uninstall]
           changed_when: true
       always:
         - name: Remove the temporary directory
           ansible.builtin.file:
-            path: "{{ exitdial_tmp.path }}"
+            path: "{{ exitdial_agent_tmp.path }}"
             state: absent
-          when: exitdial_tmp.path is defined
-
-    - name: Reload systemd
-      ansible.builtin.systemd_service:
-        daemon_reload: true
-      when: exitdial_exporter_unit_removed is changed
+          when: exitdial_agent_tmp.path is defined
 
 - name: Install or update
-  when: exitdial_state == 'present'
+  when: exitdial_agent_state == 'present'
   block:
     - name: Install what the installer needs
       ansible.builtin.package:
         name: [curl, ca-certificates, openssl]
         state: present
-      when: exitdial_install_deps | bool
+      when: exitdial_agent_install_deps | bool
 
     - name: Look for the installed binary
       ansible.builtin.stat:
         path: /usr/local/bin/exitdial
-      register: exitdial_bin_stat
+      register: exitdial_agent_bin_stat
 
     - name: Read the stamp of the last install by this role
       ansible.builtin.slurp:
         src: /etc/exitdial/ansible.stamp
-      register: exitdial_stamp_file
+      register: exitdial_agent_stamp_file
       failed_when: false
 
     # The settings the installer applies, hashed: a change in any of them (or a new version) re-runs it.
     - name: Work out whether to run the installer
       ansible.builtin.set_fact:
-        exitdial_stamp: >-
-          {{ [exitdial_version, exitdial_every, exitdial_label, exitdial_api,
-              exitdial_token | hash('sha256'),
-              (lookup('ansible.builtin.file', exitdial_rules_file) | hash('sha256')) if exitdial_rules_file else ''] | join('|') | hash('sha256') }}
+        exitdial_agent_stamp: >-
+          {{ [exitdial_agent_version, exitdial_agent_every, exitdial_agent_label, exitdial_agent_api,
+              exitdial_agent_token | hash('sha256'),
+              (lookup('ansible.builtin.file', exitdial_agent_rules_file) | hash('sha256')) if exitdial_agent_rules_file else ''] | join('|') | hash('sha256') }}
       no_log: true
 
     - name: Install the binary and the agent with the installer
       when: >-
-        exitdial_force_install | bool or not exitdial_bin_stat.stat.exists or
-        (exitdial_stamp_file.content | default('') | b64decode | trim) != exitdial_stamp
+        exitdial_agent_force_install | bool or not exitdial_agent_bin_stat.stat.exists or
+        (exitdial_agent_stamp_file.content | default('') | b64decode | trim) != exitdial_agent_stamp
       block:
         - name: Create a temporary directory
           ansible.builtin.tempfile:
             state: directory
             suffix: .exitdial
-          register: exitdial_tmp
+          register: exitdial_agent_tmp
+          # also in check mode: the later tasks need its path (it is removed again below)
+          check_mode: false
 
         - name: Copy the installer
           ansible.builtin.copy:
             src: install.sh
-            dest: "{{ exitdial_tmp.path }}/install.sh"
+            dest: "{{ exitdial_agent_tmp.path }}/install.sh"
             mode: "0700"
 
         - name: Write the token for the installer (removed again below)
           ansible.builtin.copy:
-            content: "{{ exitdial_token }}\n"
-            dest: "{{ exitdial_tmp.path }}/token"
+            content: "{{ exitdial_agent_token }}\n"
+            dest: "{{ exitdial_agent_tmp.path }}/token"
             mode: "0600"
           no_log: true
-          when: exitdial_token != ''
+          when: exitdial_agent_token != ''
 
         - name: Copy the custom checks
           ansible.builtin.copy:
-            src: "{{ exitdial_rules_file }}"
-            dest: "{{ exitdial_tmp.path }}/checks.{{ 'yaml' if exitdial_rules_file | lower is search('[.]ya?ml$') else 'json' }}"
+            src: "{{ exitdial_agent_rules_file }}"
+            dest: "{{ exitdial_agent_tmp.path }}/checks.{{ 'yaml' if exitdial_agent_rules_file | lower is search('[.]ya?ml$') else 'json' }}"
             mode: "0600"
-          register: exitdial_rules_copy
-          when: exitdial_rules_file != '' and exitdial_token != ''
+          register: exitdial_agent_rules_copy
+          when: exitdial_agent_rules_file != '' and exitdial_agent_token != ''
 
         - name: Install the agent (binary, token, unit; the installer checks the settings before it installs)
           ansible.builtin.command:
             argv: >-
-              {{ ['sh', exitdial_tmp.path ~ '/install.sh', '--agent', '--token-file', exitdial_tmp.path ~ '/token', '--every', exitdial_every]
-                 + (['--label', exitdial_label] if exitdial_label else [])
-                 + (['--rules', exitdial_rules_copy.dest] if exitdial_rules_copy.dest is defined else []) }}
-          environment: "{{ {'EXITDIAL_VERSION': exitdial_version} | combine({'EXITDIAL_API': exitdial_api} if exitdial_api else {}) }}"
+              {{ ['sh', exitdial_agent_tmp.path ~ '/install.sh', '--agent', '--token-file', exitdial_agent_tmp.path ~ '/token', '--every', exitdial_agent_every]
+                 + (['--label', exitdial_agent_label] if exitdial_agent_label else [])
+                 + (['--rules', exitdial_agent_rules_copy.dest] if exitdial_agent_rules_copy.dest is defined else []) }}
+          environment: "{{ {'EXITDIAL_VERSION': exitdial_agent_version} | combine({'EXITDIAL_API': exitdial_agent_api} if exitdial_agent_api else {}) }}"
           changed_when: true
           notify: Restart the exporter
-          when: exitdial_token != ''
+          when: exitdial_agent_token != ''
 
         - name: Download and verify the binary alone (no agent)
           ansible.builtin.command:
-            argv: [sh, "{{ exitdial_tmp.path }}/install.sh", --install, --no-run]
+            argv: [sh, "{{ exitdial_agent_tmp.path }}/install.sh", --install, --no-run]
           environment:
-            EXITDIAL_VERSION: "{{ exitdial_version }}"
-            HOME: "{{ exitdial_tmp.path }}"
+            EXITDIAL_VERSION: "{{ exitdial_agent_version }}"
+            HOME: "{{ exitdial_agent_tmp.path }}"
           changed_when: true
-          when: exitdial_token == ''
+          when: exitdial_agent_token == ''
 
         - name: Put the binary in place (no agent)
           ansible.builtin.copy:
-            src: "{{ exitdial_tmp.path }}/.local/bin/exitdial"
+            src: "{{ exitdial_agent_tmp.path }}/.local/bin/exitdial"
             dest: /usr/local/bin/exitdial
             remote_src: true
             mode: "0755"
           notify: Restart the exporter
-          when: exitdial_token == ''
+          # check mode downloads nothing, so there is no binary to put in place
+          when: exitdial_agent_token == '' and not ansible_check_mode
 
         - name: Keep the configuration directory root-only
           ansible.builtin.file:
@@ -171,15 +171,15 @@
 
         - name: Write the stamp
           ansible.builtin.copy:
-            content: "{{ exitdial_stamp }}\n"
+            content: "{{ exitdial_agent_stamp }}\n"
             dest: /etc/exitdial/ansible.stamp
             mode: "0600"
       always:
         - name: Remove the temporary directory (installer, token copy)
           ansible.builtin.file:
-            path: "{{ exitdial_tmp.path }}"
+            path: "{{ exitdial_agent_tmp.path }}"
             state: absent
-          when: exitdial_tmp.path is defined
+          when: exitdial_agent_tmp.path is defined
 
     - name: Install the exporter unit
       ansible.builtin.template:
@@ -187,7 +187,7 @@
         dest: /etc/systemd/system/exitdial-exporter.service
         mode: "0644"
       notify: Restart the exporter
-      when: exitdial_exporter | bool
+      when: exitdial_agent_exporter | bool
 
     - name: Enable and start the exporter
       ansible.builtin.systemd_service:
@@ -195,7 +195,8 @@
         enabled: true
         state: started
         daemon_reload: true
-      when: exitdial_exporter | bool
+      # check mode on a host without the agent writes no unit: nothing to start yet
+      when: exitdial_agent_exporter | bool and not (ansible_check_mode and not exitdial_agent_bin_stat.stat.exists)
 
     - name: Stop and disable the exporter
       ansible.builtin.systemd_service:
@@ -203,10 +204,10 @@
         state: stopped
         enabled: false
       failed_when: false
-      when: not exitdial_exporter | bool
+      when: not exitdial_agent_exporter | bool
 
     - name: Remove the exporter unit
       ansible.builtin.file:
         path: /etc/systemd/system/exitdial-exporter.service
         state: absent
-      when: not exitdial_exporter | bool
+      when: not exitdial_agent_exporter | bool

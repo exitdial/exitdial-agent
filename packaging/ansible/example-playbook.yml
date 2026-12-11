@@ -7,9 +7,9 @@
   roles:
     - role: exitdial_agent
       vars:
-        exitdial_token: "{{ vault_exitdial_token }}"
-        exitdial_version: 0.4.5
-        exitdial_every: 1h
-        exitdial_label: "{{ inventory_hostname_short }}"
-        exitdial_exporter: true
-        exitdial_exporter_args: ["--pack", "ai-api"]
+        exitdial_agent_token: "{{ vault_exitdial_token }}"
+        exitdial_agent_version: 0.4.5
+        exitdial_agent_every: 1h
+        exitdial_agent_label: "{{ inventory_hostname_short }}"
+        exitdial_agent_exporter: true
+        exitdial_agent_exporter_args: ["--pack", "ai-api"]

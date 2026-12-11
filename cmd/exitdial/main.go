@@ -26,8 +26,8 @@ import (
 	"exitdial.com/checker/internal/update"
 )
 
-// version is set at build time: -ldflags "-X main.version=1.2.3". A build without it (go build, go run, a session's
-// local build) says 0.0.0-dev, so the service counts it apart from real releases (dev, not a user's version).
+// version is set at build time: -ldflags "-X main.version=1.2.3". A build without it (go build, go run, go install)
+// says 0.0.0-dev, so the service counts it apart from real releases (dev, not a user's version).
 var version = devVersion
 
 const devVersion = "0.0.0-dev"

@@ -1,5 +1,5 @@
 # {{ ansible_managed }}
-# The local Prometheus exporter, installed by the exitdial_agent role. Remove with exitdial_exporter: false.
+# The local Prometheus exporter, installed by the exitdial_agent role. Remove with exitdial_agent_exporter: false.
 [Unit]
 Description=Exitdial exporter (service status of this IP as Prometheus metrics)
 Documentation=https://exitdial.com
@@ -8,11 +8,11 @@ After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/exitdial exporter --listen {{ exitdial_exporter_listen }} --every {{ exitdial_exporter_every }}{% if exitdial_label %} --label {{ exitdial_label }}{% endif %}{% for a in exitdial_exporter_args %} {{ a }}{% endfor %}
+ExecStart=/usr/local/bin/exitdial exporter --listen {{ exitdial_agent_exporter_listen }} --every {{ exitdial_agent_exporter_every }}{% if exitdial_agent_label %} --label {{ exitdial_agent_label }}{% endif %}{% for a in exitdial_agent_exporter_args %} {{ a }}{% endfor %}
 
 Environment=GOMEMLIMIT=96MiB
-{% if exitdial_api %}
-Environment=EXITDIAL_API={{ exitdial_api }}
+{% if exitdial_agent_api %}
+Environment=EXITDIAL_API={{ exitdial_agent_api }}
 {% endif %}
 Restart=on-failure
 RestartSec=60
