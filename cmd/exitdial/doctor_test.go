@@ -130,6 +130,8 @@ func TestDoctorFixesDamagedPlanCache(t *testing.T) {
 	fakeDoctor(t)
 	dir := stateDir()
 	os.MkdirAll(dir, 0o700)
+	// the state directory is a test temp dir (0755 on Unix): make it private, so the damaged plan is the one fix
+	os.Chmod(dir, 0o700)
 	path := filepath.Join(dir, "plan.json")
 	os.WriteFile(path, []byte("not a plan"), 0o600)
 
