@@ -78,7 +78,7 @@ You may:
 
 - read and audit the code, and check that the binary you run is built from it ([BUILDING.md](BUILDING.md));
 - install and run it on your own servers, for your own exits, in a commercial business too;
-- change it for your own use, and propose changes here (issues, pull requests).
+- change it for your own use, and propose changes here (issues, pull requests; see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 You may not use it to offer others a competing product or service: one that substitutes for Exitdial or offers
 the same or substantially similar functionality. Two years after its release a version is also available under
