@@ -1,0 +1,70 @@
+name: Exitdial check
+description: Checks which services accept this runner's outbound IP address and fails the job when an expectation profile is not met. For self-hosted runners.
+author: Exitdial
+branding:
+  icon: check-circle
+  color: orange
+
+inputs:
+  expect:
+    description: >-
+      Expectation profile: a built-in name (ai, ai@1, streaming, clean, ai-api) or a profile file in the workspace.
+      Empty: report only, the job fails only when the check cannot run.
+    required: false
+    default: ""
+  only:
+    description: "Service ids to check, comma separated (see `list`). Empty: the profile's services, else all."
+    required: false
+    default: ""
+  pack:
+    description: Opt-in packs of built-in checks to add, comma separated (e.g. ai-api).
+    required: false
+    default: ""
+  args:
+    description: Extra flags for `check`, separated by spaces, no quoting (e.g. "--timeout 20s -4").
+    required: false
+    default: ""
+  fail-on-inconclusive:
+    description: Fail the job when the profile cannot be decided (a service did not answer clearly).
+    required: false
+    default: "true"
+  json:
+    description: Where to write the JSON report. Default $RUNNER_TEMP/exitdial-check.json. The IP is masked unless args has --show-ip.
+    required: false
+    default: ""
+  version:
+    description: Release to use (e.g. 0.3.0). Pin one for reproducible runs; "latest" downloads on every run.
+    required: false
+    default: latest
+
+outputs:
+  result:
+    description: "pass, fail or inconclusive with a profile; ran without one; error when the check could not run."
+    value: ${{ steps.check.outputs.result }}
+  exit-code:
+    description: "The checker's exit code: 0 pass, 3 fail, 4 inconclusive, others an error."
+    value: ${{ steps.check.outputs.exit-code }}
+  json:
+    description: Path of the JSON report.
+    value: ${{ steps.check.outputs.json }}
+
+runs:
+  using: composite
+  steps:
+    # Inputs reach the scripts as environment variables only, never pasted into the script text.
+    - id: setup
+      shell: sh
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+      run: sh "$GITHUB_ACTION_PATH/setup.sh"
+    - id: check
+      shell: sh
+      env:
+        EXITDIAL_BIN: ${{ steps.setup.outputs.bin }}
+        INPUT_EXPECT: ${{ inputs.expect }}
+        INPUT_ONLY: ${{ inputs.only }}
+        INPUT_PACK: ${{ inputs.pack }}
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_FAIL_ON_INCONCLUSIVE: ${{ inputs.fail-on-inconclusive }}
+        INPUT_JSON: ${{ inputs.json }}
+      run: sh "$GITHUB_ACTION_PATH/run.sh"

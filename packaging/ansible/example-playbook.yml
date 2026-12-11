@@ -1,0 +1,15 @@
+---
+# ansible-playbook -i inventory.ini packaging/ansible/example-playbook.yml --ask-vault-pass
+# with vault_exitdial_token in an encrypted vars file (ansible-vault create group_vars/exits/vault.yml).
+- name: Exit agents
+  hosts: exits
+  become: true
+  roles:
+    - role: exitdial_agent
+      vars:
+        exitdial_token: "{{ vault_exitdial_token }}"
+        exitdial_version: 0.4.4
+        exitdial_every: 1h
+        exitdial_label: "{{ inventory_hostname_short }}"
+        exitdial_exporter: true
+        exitdial_exporter_args: ["--pack", "ai-api"]

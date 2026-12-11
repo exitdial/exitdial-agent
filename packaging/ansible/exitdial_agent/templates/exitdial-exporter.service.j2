@@ -1,0 +1,61 @@
+# {{ ansible_managed }}
+# The local Prometheus exporter, installed by the exitdial_agent role. Remove with exitdial_exporter: false.
+[Unit]
+Description=Exitdial exporter (service status of this IP as Prometheus metrics)
+Documentation=https://exitdial.com
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/exitdial exporter --listen {{ exitdial_exporter_listen }} --every {{ exitdial_exporter_every }}{% if exitdial_label %} --label {{ exitdial_label }}{% endif %}{% for a in exitdial_exporter_args %} {{ a }}{% endfor %}
+
+Environment=GOMEMLIMIT=96MiB
+{% if exitdial_api %}
+Environment=EXITDIAL_API={{ exitdial_api }}
+{% endif %}
+Restart=on-failure
+RestartSec=60
+# 2 = bad flags: restarting cannot fix it.
+RestartPreventExitStatus=2
+
+# Sandbox: a throwaway user, read-only system, no privileges, outbound IP only.
+DynamicUser=yes
+# its own cached check plan and anonymous install id (/var/lib/exitdial-exporter)
+StateDirectory=exitdial-exporter
+StateDirectoryMode=0700
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+# A filtered call fails with EPERM instead of killing the process (the Go
+# runtime raises its open-files limit at start and copes with a refusal).
+SystemCallErrorNumber=EPERM
+UMask=0077
+MemoryMax=128M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

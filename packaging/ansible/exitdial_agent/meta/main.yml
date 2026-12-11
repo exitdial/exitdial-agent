@@ -1,0 +1,16 @@
+---
+galaxy_info:
+  role_name: exitdial_agent
+  author: Exitdial
+  description: Installs the Exitdial agent (and optionally its local Prometheus exporter) with the official installer.
+  license: FSL-1.1-ALv2
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Debian
+      versions: [all]
+    - name: Ubuntu
+      versions: [all]
+    - name: EL
+      versions: [all]
+  galaxy_tags: [monitoring, prometheus, network]
+dependencies: []
