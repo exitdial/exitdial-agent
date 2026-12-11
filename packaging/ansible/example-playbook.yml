@@ -8,7 +8,7 @@
     - role: exitdial_agent
       vars:
         exitdial_token: "{{ vault_exitdial_token }}"
-        exitdial_version: 0.4.4
+        exitdial_version: 0.4.5
         exitdial_every: 1h
         exitdial_label: "{{ inventory_hostname_short }}"
         exitdial_exporter: true

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The checker as a container image (for GHCR; not published yet, see packaging/README.md).
 # Build context: the checker module (checker/ here; the repository root in the public repository).
-#   docker build -f packaging/docker/Dockerfile --build-arg VERSION=0.4.4 -t exitdial:0.4.4 checker
+#   docker build -f packaging/docker/Dockerfile --build-arg VERSION=0.4.5 -t exitdial:0.4.5 checker
 #   docker buildx build --platform linux/amd64,linux/arm64,linux/arm/v7 -f packaging/docker/Dockerfile ... checker
 # The image holds the static binary, the CA bundle and an empty state directory: no shell, no package manager.
 

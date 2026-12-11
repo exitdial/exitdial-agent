@@ -12,7 +12,7 @@ same as a manual install.
     - role: exitdial_agent
       vars:
         exitdial_token: "{{ vault_exitdial_token }}"
-        exitdial_version: 0.4.4
+        exitdial_version: 0.4.5
         exitdial_label: "{{ inventory_hostname }}"
         exitdial_exporter: true
 ```

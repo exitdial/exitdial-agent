@@ -12,7 +12,7 @@ jobs:
       - uses: ORG/exitdial-action@v1 # the org repository, once published
         with:
           expect: ai@1
-          version: 0.4.4
+          version: 0.4.5
 ```
 
 Before handing an address to a customer, the profile decides: `pass` continues the job, `fail` (exit code 3) stops
