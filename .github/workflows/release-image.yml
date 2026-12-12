@@ -1,0 +1,200 @@
+# Publishes a release as the container image ghcr.io/exitdial/exitdial. By hand only, and only after approval in the
+# environment "release".
+#
+# The image must hold the released binary byte for byte. The workflow downloads the release from the website, checks
+# the signature on checksums.txt with the keys in the tag's install.sh, builds the image from the tag with the
+# release's Go version, and compares the binary of every platform with checksums.txt: once before anything is pushed,
+# and again on the pushed image, which has no tag at that point. Only then it records the build provenance and adds
+# the tags X.Y.Z, X.Y and latest (X.Y and latest only for the newest release). Any mismatch stops it.
+name: release-image
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release to publish (X.Y.Z; the image is built from the tag vX.Y.Z)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ inputs.version }}
+      IMAGE: ghcr.io/exitdial/exitdial
+      SITE: https://exitdial.com
+      REPO_URL: https://github.com/exitdial/exitdial-agent
+      PLATFORMS: linux/amd64,linux/arm64,linux/arm/v7
+      DESCRIPTION: Checks which services accept this host's outbound IP address.
+    steps:
+      - name: Check the version
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be X.Y.Z"; exit 1; }
+          latest=$(curl --proto '=https' --tlsv1.2 -fsSL -b xd_nocount=1 -A exitdial-release-image "$SITE/dl/latest/VERSION" | tr -d '[:space:]')
+          tags="$VERSION"
+          if [ "$latest" = "$VERSION" ]; then tags="$VERSION ${VERSION%.*} latest"; fi
+          echo "newest release: $latest; tags: $tags"
+          echo "TAGS=$tags" >>"$GITHUB_ENV"
+
+      - name: Check out the workflow's own files
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: ci
+          persist-credentials: false
+
+      - name: Check out the release tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+          path: src
+          persist-credentials: false
+
+      - name: Download the release and check its signature
+        run: |
+          mkdir release
+          cd release
+          for f in checksums.txt checksums.txt.sig exitdial-linux-amd64 exitdial-linux-arm64 exitdial-linux-armv7; do
+            curl --proto '=https' --tlsv1.2 -fsSL -b xd_nocount=1 -A exitdial-release-image -o "$f" "$SITE/dl/$VERSION/$f"
+          done
+          # the release keys as the tag's installer has them (RELEASE_PUBKEY and RELEASE_PUBKEY_BACKUP)
+          keys=$(sed -n 's/^RELEASE_PUBKEY\(_BACKUP\)\{0,1\}="\([A-Za-z0-9+/=]*\)"$/\2/p' ../src/install.sh)
+          [ -n "$keys" ] || { echo "::error::no release key in install.sh"; exit 1; }
+          ok=""
+          for key in $keys; do
+            printf '%s\n' "-----BEGIN PUBLIC KEY-----" "$key" "-----END PUBLIC KEY-----" >release.pem
+            if openssl pkeyutl -verify -pubin -inkey release.pem -rawin -in checksums.txt -sigfile checksums.txt.sig >/dev/null 2>&1; then
+              ok=1
+              break
+            fi
+          done
+          [ -n "$ok" ] || { echo "::error::the signature on checksums.txt is not valid"; exit 1; }
+          echo "signature on checksums.txt verified"
+          # lines are "<sha256> *<file>" (the * of binary mode may be missing)
+          for a in amd64 arm64 armv7; do
+            want=$(awk -v n="exitdial-linux-$a" '{ f = $2; sub(/^\*/, "", f) } f == n { print $1 }' checksums.txt)
+            got=$(sha256sum "exitdial-linux-$a" | cut -c1-64)
+            if [ -z "$want" ] || [ "$want" != "$got" ]; then
+              echo "::error::exitdial-linux-$a does not match checksums.txt"
+              exit 1
+            fi
+            echo "$a $want" >>expected.txt
+          done
+          cat expected.txt
+          go=$(grep -aoE 'go1\.[0-9]+\.[0-9]+' exitdial-linux-amd64 | head -n 1)
+          [ -n "$go" ] || { echo "::error::no Go version in the release binary"; exit 1; }
+          echo "built with $go"
+          echo "GO_VERSION=${go#go}" >>"$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build from the tag and compare the binaries (nothing pushed)
+        run: |
+          docker buildx build --platform "$PLATFORMS" -f ci/packaging/docker/Dockerfile \
+            --build-arg VERSION="$VERSION" --build-arg GO_VERSION="$GO_VERSION" \
+            --output type=local,dest=built src
+          for p in amd64:linux_amd64 arm64:linux_arm64 armv7:linux_arm_v7; do
+            a=${p%%:*}
+            want=$(awk -v a="$a" '$1 == a { print $2 }' release/expected.txt)
+            got=$(sha256sum "built/${p#*:}/exitdial" | cut -c1-64)
+            echo "linux-$a release $want image $got"
+            [ "$want" = "$got" ] || { echo "::error::linux-$a: the image's binary differs from the release"; exit 1; }
+          done
+
+      - name: Log in to GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Push the image by digest (no tag yet)
+        run: |
+          rev=$(git -C src rev-parse HEAD)
+          docker buildx build --platform "$PLATFORMS" -f ci/packaging/docker/Dockerfile \
+            --build-arg VERSION="$VERSION" --build-arg GO_VERSION="$GO_VERSION" \
+            --label "org.opencontainers.image.version=$VERSION" --label "org.opencontainers.image.revision=$rev" \
+            --annotation "index:org.opencontainers.image.source=$REPO_URL" \
+            --annotation "index:org.opencontainers.image.description=$DESCRIPTION" \
+            --annotation "index:org.opencontainers.image.licenses=FSL-1.1-ALv2" \
+            --annotation "index:org.opencontainers.image.version=$VERSION" \
+            --annotation "index:org.opencontainers.image.revision=$rev" \
+            --provenance=mode=max --sbom=true --metadata-file meta.json \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" src
+          digest=$(jq -r '."containerimage.digest"' meta.json)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no image digest"; exit 1; }
+          echo "pushed $IMAGE@$digest"
+          echo "DIGEST=$digest" >>"$GITHUB_ENV"
+
+      - name: Compare the pushed binaries with the release
+        run: |
+          docker buildx imagetools inspect --raw "$IMAGE@$DIGEST" >index.json
+          jq . index.json
+          for p in amd64:amd64: arm64:arm64: armv7:arm:v7; do
+            a=${p%%:*}
+            rest=${p#*:}
+            arch=${rest%%:*}
+            variant=${rest#*:}
+            m=$(jq -r --arg arch "$arch" --arg variant "$variant" \
+              '.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch and (.platform.variant // "") == $variant) | .digest' index.json)
+            [ "$(printf '%s\n' "$m" | grep -c '^sha256:')" = 1 ] || { echo "::error::linux-$a: not exactly one manifest"; exit 1; }
+            docker pull -q "$IMAGE@$m" >/dev/null
+            cid=$(docker create "$IMAGE@$m")
+            docker cp "$cid:/exitdial" "pushed-$a"
+            docker rm "$cid" >/dev/null
+            want=$(awk -v a="$a" '$1 == a { print $2 }' release/expected.txt)
+            got=$(sha256sum "pushed-$a" | cut -c1-64)
+            echo "linux-$a release $want pushed $got ($m)"
+            [ "$want" = "$got" ] || { echo "::error::linux-$a: the pushed binary differs from the release"; exit 1; }
+            echo "| linux-$a | \`$want\` | \`$got\` | \`$m\` |" >>rows.md
+            if [ "$a" = amd64 ]; then
+              [ "$(docker image inspect -f '{{.Config.User}}' "$IMAGE@$m")" = 65532:65532 ] || { echo "::error::not user 65532"; exit 1; }
+              out=$(docker run --rm "$IMAGE@$m" version)
+              echo "$out"
+              [ "$(printf '%s\n' "$out" | head -n 1)" = "exitdial $VERSION" ] || { echo "::error::version says: $out"; exit 1; }
+            fi
+          done
+
+      - name: Record the build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ env.DIGEST }}
+          push-to-registry: true
+
+      - name: Add the tags
+        run: |
+          args=()
+          for t in $TAGS; do args+=(-t "$IMAGE:$t"); done
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
+          for t in $TAGS; do
+            d=$(docker buildx imagetools inspect "$IMAGE:$t" --format '{{json .Manifest}}' | jq -r .digest)
+            echo "$IMAGE:$t -> $d"
+            [ "$d" = "$DIGEST" ] || { echo "::error::$IMAGE:$t points at $d, not $DIGEST"; exit 1; }
+          done
+
+      - name: Summary
+        run: |
+          {
+            echo "## $IMAGE $VERSION"
+            echo
+            echo "Digest: \`$DIGEST\`"
+            echo
+            echo "Tags: $TAGS. Built from \`v$VERSION\` ($(git -C src rev-parse --short HEAD)) with Go $GO_VERSION."
+            echo
+            echo "The signature on checksums.txt was verified. Binary in the image against checksums.txt:"
+            echo
+            echo "| Platform | checksums.txt | In the pushed image | Platform manifest |"
+            echo "|---|---|---|---|"
+            cat rows.md
+          } >>"$GITHUB_STEP_SUMMARY"
