@@ -36,7 +36,8 @@ release key written in the script, checks the binary against it, and installs a 
 (`exitdial-agent.service`: no new privileges, read-only system, private /tmp, its own state directory). Read it
 first: it is `install.sh` in this repository.
 
-Other ways to run it: `packaging/docker` (a static binary on `scratch`, non-root), `packaging/github-action`
+Other ways to run it: the container image `ghcr.io/exitdial/exitdial` (`packaging/docker`: the release binary on
+`scratch`, non-root; https://exitdial.com/docs/install#docker), `packaging/github-action`
 (a check on a self-hosted runner that fails the job when an expectation breaks), `packaging/ansible` (a role).
 
 From source, with Go (the version in `go.mod` or later; no C toolchain):

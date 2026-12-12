@@ -45,4 +45,7 @@ sha256sum -c --ignore-missing checksums.txt
 docker buildx build -f packaging/docker/Dockerfile --build-arg VERSION=0.3.0 -t exitdial:local .
 ```
 
-The Dockerfile uses the same build flags as `build.sh` (a test keeps them in step).
+The Dockerfile uses the same build flags as `build.sh` (a test keeps them in step). The published image,
+`ghcr.io/exitdial/exitdial`, is built from the release tag and holds the release binary byte for byte: the workflow
+`release-image` compares it with the signed `checksums.txt` for every platform before it adds a tag
+(`packaging/README.md`, «The published image»).
